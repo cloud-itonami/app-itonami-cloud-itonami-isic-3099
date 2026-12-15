@@ -1,0 +1,116 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isic-3099
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.othertransportequipmentplantoperations.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isic-3099")
+  (:iri-base "https://itonami.cloud/ns/other-transport-equipment-plant-operations#")
+
+  (class :other-transport-equipment-plant-operations/ProductionBatch
+    (:extends [:kotoba/Resource])
+    (:implements [:other-transport-equipment-plant-operations/DomainGovernedArtifact])
+    (:primary-key :other-transport-equipment-plant-operations/batchId)
+    (:required [:other-transport-equipment-plant-operations/batchId :other-transport-equipment-plant-operations/productCategory :other-transport-equipment-plant-operations/weightCapacityKg :other-transport-equipment-plant-operations/quantityProduced :other-transport-equipment-plant-operations/assemblyDefectRate :other-transport-equipment-plant-operations/batchOpenedAt :other-transport-equipment-plant-operations/batchClosedAt :other-transport-equipment-plant-operations/entryId])
+    (:invariant "Every ProductionBatch must have a valid productCategory from the ISIC 3099 residual class and a non-negative assemblyDefectRate below 1.0.")
+    (:meaning "governor-validated production record"))
+
+  (class :other-transport-equipment-plant-operations/AssemblyLineStation
+    (:extends [:kotoba/Resource])
+    (:implements [:other-transport-equipment-plant-operations/DomainGovernedArtifact])
+    (:primary-key :other-transport-equipment-plant-operations/stationId)
+    (:required [:other-transport-equipment-plant-operations/stationId :other-transport-equipment-plant-operations/stationName :other-transport-equipment-plant-operations/lastMaintenanceAt :other-transport-equipment-plant-operations/isOperational :other-transport-equipment-plant-operations/maintenanceIntervalDays :other-transport-equipment-plant-operations/batchId])
+    (:invariant "An AssemblyLineStation must not remain isOperational=true if its lastMaintenanceAt exceeds maintenanceIntervalDays from the current time.")
+    (:meaning "assembly-line maintenance governance"))
+
+  (class :other-transport-equipment-plant-operations/SafetyConcern
+    (:extends [:kotoba/Resource])
+    (:implements [:other-transport-equipment-plant-operations/DomainGovernedArtifact])
+    (:primary-key :other-transport-equipment-plant-operations/concernId)
+    (:required [:other-transport-equipment-plant-operations/concernId :other-transport-equipment-plant-operations/concernType :other-transport-equipment-plant-operations/severityLevel :other-transport-equipment-plant-operations/description :other-transport-equipment-plant-operations/flaggedAt :other-transport-equipment-plant-operations/isResolved :other-transport-equipment-plant-operations/batchId])
+    (:invariant "A SafetyConcern with severityLevel >= 4 must be escalated to the governor and cannot be marked isResolved without a corresponding AuditLedge")
+    (:meaning "safety governance invariant"))
+
+  (class :other-transport-equipment-plant-operations/ShipmentOrder
+    (:extends [:kotoba/Resource])
+    (:implements [:other-transport-equipment-plant-operations/DomainGovernedArtifact])
+    (:primary-key :other-transport-equipment-plant-operations/orderId)
+    (:required [:other-transport-equipment-plant-operations/orderId :other-transport-equipment-plant-operations/destinationRegion :other-transport-equipment-plant-operations/totalUnitsShipped :other-transport-equipment-plant-operations/shippingMethod :other-transport-equipment-plant-operations/dispatchedAt :other-transport-equipment-plant-operations/isDelivered :other-transport-equipment-plant-operations/batchId])
+    (:invariant "A ShipmentOrder cannot be dispatched (dispatchedAt is set) unless all linked ProductionBatches have batchClosedAt set and no unresolved Safe")
+    (:meaning "outbound shipment governance"))
+
+  (class :other-transport-equipment-plant-operations/MaintenanceEvent
+    (:extends [:kotoba/Resource])
+    (:implements [:other-transport-equipment-plant-operations/DomainGovernedArtifact])
+    (:primary-key :other-transport-equipment-plant-operations/eventId)
+    (:required [:other-transport-equipment-plant-operations/eventId :other-transport-equipment-plant-operations/eventDescription :other-transport-equipment-plant-operations/technicianName :other-transport-equipment-plant-operations/performedAt :other-transport-equipment-plant-operations/durationMinutes :other-transport-equipment-plant-operations/stationId])
+    (:invariant "An AuditLedgerEntry with isImmutable=true must never have its actionTaken, governorVerdict, or recordedAt fields modified after sealing.")
+    (:meaning "append-only ledger invariant"))
+
+  (class :other-transport-equipment-plant-operations/AuditLedgerEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:other-transport-equipment-plant-operations/DomainGovernedArtifact])
+    (:primary-key :other-transport-equipment-plant-operations/entryId)
+    (:required [:other-transport-equipment-plant-operations/entryId :other-transport-equipment-plant-operations/actionTaken :other-transport-equipment-plant-operations/governorVerdict :other-transport-equipment-plant-operations/recordedAt :other-transport-equipment-plant-operations/isImmutable])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "An append-only audit record in the governor's immutable ledger, capturing state transitions and decisions made by the plant operations advisor."))
+
+  (relation :other-transport-equipment-plant-operations/batchProducedAtStation
+    (:from :other-transport-equipment-plant-operations/ProductionBatch)
+    (:to :other-transport-equipment-plant-operations/AssemblyLineStation)
+    (:foreign-key :other-transport-equipment-plant-operations/batchId))
+
+  (relation :other-transport-equipment-plant-operations/stationMaintainedByEvent
+    (:from :other-transport-equipment-plant-operations/AssemblyLineStation)
+    (:to :other-transport-equipment-plant-operations/MaintenanceEvent)
+    (:foreign-key :other-transport-equipment-plant-operations/stationId))
+
+  (relation :other-transport-equipment-plant-operations/batchLinkedToSafetyConcern
+    (:from :other-transport-equipment-plant-operations/ProductionBatch)
+    (:to :other-transport-equipment-plant-operations/SafetyConcern)
+    (:foreign-key :other-transport-equipment-plant-operations/batchId))
+
+  (relation :other-transport-equipment-plant-operations/batchShippedInOrder
+    (:from :other-transport-equipment-plant-operations/ProductionBatch)
+    (:to :other-transport-equipment-plant-operations/ShipmentOrder)
+    (:foreign-key :other-transport-equipment-plant-operations/batchId))
+
+  (relation :other-transport-equipment-plant-operations/ledgerEntryForBatch
+    (:from :other-transport-equipment-plant-operations/AuditLedgerEntry)
+    (:to :other-transport-equipment-plant-operations/ProductionBatch)
+    (:foreign-key :other-transport-equipment-plant-operations/entryId))
+
+  (action :other-transport-equipment-plant-operations/log-production-batch
+    (:target :other-transport-equipment-plant-operations/ProductionBatch)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create a new production batch record with product-category, weight-capacity, quantity, and assembly-defect-rate data for the ISIC 3099 assembly line."))
+
+  (action :other-transport-equipment-plant-operations/schedule-station-maintenance
+    (:target :other-transport-equipment-plant-operations/AssemblyLineStation)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Update an assembly line station's maintenance schedule by setting the next maintenance interval and recording the last maintenance timestamp."))
+
+  (action :other-transport-equipment-plant-operations/flag-safety-concern
+    (:target :other-transport-equipment-plant-operations/SafetyConcern)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create a new safety concern record with type classification, severity level, and description for load-safety, road-user-safety, or worker-safety issues."))
+
+  (action :other-transport-equipment-plant-operations/dispatch-shipment-order
+    (:target :other-transport-equipment-plant-operations/ShipmentOrder)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Create and dispatch an outbound shipment order linking produced equipment batches to a destination region and logistics method."))
+
+  (action :other-transport-equipment-plant-operations/append-audit-ledger-entry
+    (:target :other-transport-equipment-plant-operations/AuditLedgerEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Append an immutable entry to the governor's audit ledger, recording a state transition, decision, or governor verdict."))
+
+)
